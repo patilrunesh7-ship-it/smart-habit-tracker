@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Habit Tracker</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Firebase Auth -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAFId7Ml3LGQ_ValTm9gFUDhTGB-JCj-54",
+  authDomain: "smarthabittracker-ba465.firebaseapp.com",
+  projectId: "smarthabittracker-ba465",
+  appId: "1:603106121434:web:d70a04dfaa60a5dc64f7e3"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+
+/* LOGIN */
+window.login = () => {
+  const email = user.value;
+  const password = pass.value;
+  if (!email || !password) return alert("Fill all fields");
+
+  signInWithEmailAndPassword(auth, email, password)
+    .catch(() => createUserWithEmailAndPassword(auth, email, password))
+    .catch(err => alert(err.message));
+};
+
+/* LOGOUT */
+window.logout = () => signOut(auth);
+
+/* AUTH STATE */
+onAuthStateChanged(auth, user => {
+  user ? showApp() : showLogin();
+});
+</script>
+
+<style>
+body{font-family:Arial;background:#fff9db;padding:20px}
+h1,h2{text-align:center}
+.card{background:#ffe6f0;padding:15px;border-radius:12px;margin-bottom:20px}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border:1px solid #ccc;padding:5px;text-align:center}
+th{background:#b3e5fc}
+input,button{padding:6px;margin:4px;border-radius:6px}
+button{background:#81d4fa;border:none;cursor:pointer}
+.progress{background:#eee;height:18px;border-radius:20px}
+.bar{background:#81d4fa;height:18px;border-radius:20px;font-size:12px}
+.section{overflow-x:auto}
+.graphBox{width:260px;display:inline-block;margin:10px;background:#fff;padding:10px;border-radius:12px}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginBox" class="card">
+<h2>🔐 Login / Register</h2>
+<input id="user" placeholder="Email">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<!-- APP -->
+<div id="appUI" class="hidden">
+
+<h1>🌸 Smart Monthly Habit Tracker</h1>
+<p align="center"><button onclick="logout()">Logout</button></p>
+<p align="center" id="monthTitle"></p>
+
+<div class="card">
+<h2>Add Habit</h2>
+<input id="habitName" placeholder="Habit name">
+<input id="habitCategory" placeholder="Category">
+<input id="habitGoal" type="number" placeholder="Goal days">
+<button onclick="addHabit()">Add Habit</button>
+</div>
+
+<div class="card section">
+<h2>30-Day Habit Tracker</h2>
+<table id="habitTable"></table>
+</div>
+
+<div class="card">
+<h2>Monthly Progress</h2>
+<div class="progress"><div id="monthlyBar" class="bar">0%</div></div>
+</div>
+
+<div class="card">
+<h2>Weekly Summary</h2>
+<canvas id="weeklyChart"></canvas>
+</div>
+
+<div class="card">
+<h2>Habit-Wise Progress</h2>
+<div id="habitGraphs"></div>
+</div>
+
+</div>
+
+<script>
+/* UI */
+const loginBox=document.getElementById("loginBox");
+const appUI=document.getElementById("appUI");
+
+function showApp(){
+  loginBox.classList.add("hidden");
+  appUI.classList.remove("hidden");
+}
+function showLogin(){
+  appUI.classList.add("hidden");
+  loginBox.classList.remove("hidden");
+}
+
+/* MONTH */
+const now=new Date();
+monthTitle.innerText=now.toLocaleString("default",{month:"long",year:"numeric"});
+const DAYS=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+
+/* DATA */
+let habits=JSON.parse(localStorage.getItem("habits"))||[];
+let weekly=JSON.parse(localStorage.getItem("weekly"))||[0,0,0,0,0,0,0];
+
+function save(){
+  localStorage.setItem("habits",JSON.stringify(habits));
+  localStorage.setItem("weekly",JSON.stringify(weekly));
+}
+
+/* ADD HABIT */
+function addHabit(){
+  if(!habitName.value||!habitGoal.value) return alert("Fill all fields");
+  habits.push({
+    name:habitName.value,
+    category:habitCategory.value,
+    goal:+habitGoal.value,
+    days:Array(DAYS).fill(false)
+  });
+  habitName.value=habitCategory.value=habitGoal.value="";
+  save();render();
+}
+
+/* TOGGLE */
+function toggle(h,d){
+  habits[h].days[d]=!habits[h].days[d];
+  if(habits[h].days[d]){
+    weekly[new Date().getDay()]++;
+  }
+  save();render();
+}
+
+/* REMOVE */
+function removeHabit(i){
+  habits.splice(i,1);
+  save();render();
+}
+
+/* TABLE */
+function render(){
+  let head="<tr><th>Habit</th><th>Goal</th>";
+  for(let i=1;i<=DAYS;i++) head+=`<th>D${i}</th>`;
+  head+="<th>%</th><th>❌</th></tr>";
+  habitTable.innerHTML=head;
+
+  habits.forEach((h,hi)=>{
+    let done=h.days.filter(x=>x).length;
+    let per=Math.min(100,Math.round(done/h.goal*100));
+    let row=`<tr><td>${h.name}</td><td>${h.goal}</td>`;
+    h.days.forEach((v,di)=>{
+      row+=`<td><input type="checkbox" ${v?"checked":""} onclick="toggle(${hi},${di})"></td>`;
+    });
+    row+=`<td>${per}%</td><td><button onclick="removeHabit(${hi})">❌</button></td></tr>`;
+    habitTable.innerHTML+=row;
+  });
+
+  updateMonthly();
+  renderHabitGraphs();
+  updateWeekly();
+}
+
+/* MONTHLY */
+function updateMonthly(){
+  let total=0,done=0;
+  habits.forEach(h=>h.days.forEach(x=>{total++;if(x)done++;}));
+  let p=total?Math.round(done/total*100):0;
+  monthlyBar.style.width=p+"%";
+  monthlyBar.innerText=p+"%";
+}
+
+/* WEEKLY CHART */
+const wc=new Chart(weeklyChart,{
+  type:"bar",
+  data:{
+    labels:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
+    datasets:[{label:"Completed",data:weekly,backgroundColor:"#f8bbd0"}]
+  },
+  options:{scales:{y:{beginAtZero:true}}}
+});
+function updateWeekly(){
+  wc.data.datasets[0].data=weekly;
+  wc.update();
+}
+
+/* HABIT CHARTS */
+function renderHabitGraphs(){
+  habitGraphs.innerHTML="";
+  habits.forEach((h,i)=>{
+    let done=h.days.filter(x=>x).length;
+    let rem=Math.max(h.goal-done,0);
+    let box=document.createElement("div");
+    box.className="graphBox";
+    box.innerHTML=`<h4 align="center">${h.name}</h4><canvas id="hc${i}"></canvas>`;
+    habitGraphs.appendChild(box);
+
+    new Chart(document.getElementById("hc"+i),{
+      type:"doughnut",
+      data:{
+        labels:["Done","Remaining"],
+        datasets:[{data:[done,rem],backgroundColor:["#81d4fa","#fff59d"]}]
+      },
+      options:{plugins:{legend:{position:"bottom"}}}
+    });
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
